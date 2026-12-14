@@ -8,20 +8,17 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .api import GoogleAntigravityUsageApiClient
 from .const import (
+    CONF_TIER,
     DOMAIN,
     RESET_TIME_JITTER_CONFIRMATIONS,
     RESET_TIME_JITTER_TOLERANCE,
 )
-from .exceptions import (
-    GoogleAntigravityUsageApiError,
-    GoogleAntigravityUsageAuthenticationError,
-)
+from .exceptions import GoogleAntigravityUsageApiError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,13 +48,14 @@ class GoogleAntigravityUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch usage data from the API."""
+        """Fetch usage data from the agy CLI."""
         try:
             data = await self.client.async_fetch_usage()
-        except GoogleAntigravityUsageAuthenticationError as err:
-            raise ConfigEntryAuthFailed(str(err)) from err
         except GoogleAntigravityUsageApiError as err:
             raise UpdateFailed(str(err)) from err
+
+        # agy does not report the plan; keep the tier recorded at setup.
+        data["tier"] = self.config_entry.data.get(CONF_TIER) or "Antigravity"
 
         return self._stabilize_reset_times(data)
 

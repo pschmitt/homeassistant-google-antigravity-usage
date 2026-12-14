@@ -6,8 +6,8 @@ This Home Assistant integration monitors Google Antigravity subscription quotas 
 
 ## Working in this repository
 
-- Read `README.md` before changing authentication or quota handling; it describes the setup flow and legacy-token fallback.
-- Keep credential handling in Home Assistant's application-credential and config-flow mechanisms. Do not add tokens or OAuth secrets to repository files or logs.
+- Read `README.md` before changing the transport or quota handling; it describes the setup flow and the 0.x migration.
+- Never call Google APIs or handle Antigravity OAuth credentials directly: that violates the Antigravity Terms of Service. Read quotas only through the official CLI (`agy usage --json`).
 - Before changing CI, check [pschmitt/ci-workflows](https://github.com/pschmitt/ci-workflows) for reusable components and preserve this repository's existing checks.
 
 ## Validation

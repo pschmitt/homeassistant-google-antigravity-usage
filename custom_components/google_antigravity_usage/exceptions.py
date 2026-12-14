@@ -9,9 +9,14 @@ class GoogleAntigravityUsageError(HomeAssistantError):
     """Base exception for Antigravity Usage."""
 
 
-class GoogleAntigravityUsageAuthenticationError(GoogleAntigravityUsageError):
-    """Exception raised when authentication fails (401/403)."""
-
-
 class GoogleAntigravityUsageApiError(GoogleAntigravityUsageError):
-    """Exception raised when an API error occurs."""
+    """Running `agy usage` failed or returned unusable output.
+
+    `reason` is a config-flow error key: cannot_connect, command_failed,
+    invalid_response or agy_error.
+    """
+
+    def __init__(self, message: str, reason: str = "command_failed") -> None:
+        """Store the error key alongside the message."""
+        super().__init__(message)
+        self.reason = reason

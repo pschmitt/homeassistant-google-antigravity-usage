@@ -2,32 +2,29 @@
 
 from __future__ import annotations
 
-import json
 import logging
-import time
 from datetime import timedelta
-from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import aiohttp_client, config_entry_oauth2_flow
-from homeassistant.helpers.config_entry_oauth2_flow import (
-    ImplementationUnavailableError,
-)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 
-from .api import GoogleAntigravityUsageApiClient
+from .api import CommandTransport, GoogleAntigravityUsageApiClient
 from .const import (
-    CONF_ACCOUNT_EMAIL,
-    CONF_ACCOUNT_ID,
-    CONF_ACCOUNT_NAME,
-    CONF_AUTH_IMPLEMENTATION,
-    CONF_EXPIRES_AT,
-    CONF_REFRESH_TOKEN,
+    CONF_COMMAND,
+    CONF_HOST,
+    CONF_PORT,
     CONF_SCAN_INTERVAL,
-    CONF_TOKEN,
+    CONF_SSH_KEY,
+    CONF_USERNAME,
+    DEFAULT_COMMAND,
+    DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    ISSUE_TRANSPORT_REQUIRED,
+    KNOWN_HOSTS_FILE,
+    LEGACY_OAUTH_KEYS,
 )
 from .coordinator import GoogleAntigravityUsageCoordinator
 
@@ -36,95 +33,51 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SENSOR]
 
 
+def build_transport(hass: HomeAssistant, data: dict) -> CommandTransport:
+    """Build the command transport from config entry data."""
+    return CommandTransport(
+        command=data.get(CONF_COMMAND) or DEFAULT_COMMAND,
+        host=data.get(CONF_HOST) or None,
+        port=int(data.get(CONF_PORT) or DEFAULT_PORT),
+        username=data.get(CONF_USERNAME) or None,
+        ssh_key=data.get(CONF_SSH_KEY) or None,
+        known_hosts=hass.config.path(KNOWN_HOSTS_FILE),
+    )
+
+
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Migrate tier-keyed entries to account-keyed entries."""
-    if entry.version > 1:
+    """Migrate entries to the agy CLI transport.
+
+    Version 3 replaced the OAuth client, which used the Antigravity CLI's OAuth
+    credentials against Google's internal API, with running `agy usage --json`.
+    Drop the stored tokens and ask the user to configure where the CLI runs.
+    Account name, email and tier stay, so device and entity IDs are kept.
+    """
+    if entry.version >= 3:
         return True
 
-    account_info: dict[str, Any] = {}
-    session = aiohttp_client.async_get_clientsession(hass)
-    client = GoogleAntigravityUsageApiClient(session=session, token=entry.data[CONF_TOKEN])
-    try:
-        account_info = await client.async_fetch_account_info()
-    except Exception:  # noqa: BLE001
-        _LOGGER.warning(
-            "Could not identify the Google account while migrating Antigravity Usage entry %s",
-            entry.entry_id,
-        )
-
-    account_id = account_info.get("account_id")
-    data = {**entry.data}
-    if account_id:
-        data.update(
-            {
-                CONF_ACCOUNT_ID: account_id,
-                CONF_ACCOUNT_NAME: account_info.get("account_name"),
-                CONF_ACCOUNT_EMAIL: account_info.get("account_email"),
-            }
-        )
-        hass.config_entries.async_update_entry(
-            entry,
-            data=data,
-            unique_id=account_id,
-            version=2,
-        )
-    else:
-        hass.config_entries.async_update_entry(entry, data=data, version=2)
+    data = {key: value for key, value in entry.data.items() if key not in LEGACY_OAUTH_KEYS}
+    data.setdefault(CONF_COMMAND, DEFAULT_COMMAND)
+    hass.config_entries.async_update_entry(entry, data=data, version=3)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{ISSUE_TRANSPORT_REQUIRED}_{entry.entry_id}",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_TRANSPORT_REQUIRED,
+        translation_placeholders={"name": entry.title},
+    )
+    _LOGGER.warning(
+        "Removed the Antigravity OAuth tokens from %s; reconfigure it to run `agy usage --json`",
+        entry.title,
+    )
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Google Antigravity Usage from a config entry."""
-    session = aiohttp_client.async_get_clientsession(hass)
-    token = entry.data[CONF_TOKEN]
-
-    try:
-        implementations = await config_entry_oauth2_flow.async_get_implementations(hass, DOMAIN)
-    except ImplementationUnavailableError:
-        implementations = {}
-    implementation_domain = entry.data.get(CONF_AUTH_IMPLEMENTATION)
-    implementation = implementations.get(implementation_domain) if implementation_domain else None
-    if implementation is None and len(implementations) == 1:
-        implementation = next(iter(implementations.values()))
-        hass.config_entries.async_update_entry(
-            entry,
-            data={**entry.data, CONF_AUTH_IMPLEMENTATION: implementation.domain},
-        )
-
-    @callback
-    def _on_token_refreshed(
-        new_access_token: str,
-        new_refresh_token: str | None,
-        expires_in: int | None,
-    ) -> None:
-        """Persist refreshed OAuth credentials."""
-        _LOGGER.debug("Persisting refreshed access token for entry %s", entry.entry_id)
-        raw_val = entry.data.get(CONF_TOKEN, "")
-        data = {**entry.data, CONF_TOKEN: new_access_token}
-        if new_refresh_token:
-            data[CONF_REFRESH_TOKEN] = new_refresh_token
-        if expires_in:
-            data[CONF_EXPIRES_AT] = time.time() + expires_in
-        if isinstance(raw_val, str) and raw_val.strip().startswith("{"):
-            try:
-                parsed = json.loads(raw_val)
-                if "token" in parsed and isinstance(parsed["token"], dict):
-                    parsed["token"]["access_token"] = new_access_token
-                    if new_refresh_token:
-                        parsed["token"]["refresh_token"] = new_refresh_token
-                    data[CONF_TOKEN] = json.dumps(parsed)
-            except json.JSONDecodeError:
-                _LOGGER.debug("Stored Antigravity token JSON could not be updated")
-        hass.config_entries.async_update_entry(entry, data=data)
-
-    client = GoogleAntigravityUsageApiClient(
-        session=session,
-        token=token,
-        refresh_token=entry.data.get(CONF_REFRESH_TOKEN),
-        client_id=getattr(implementation, "client_id", None),
-        client_secret=getattr(implementation, "client_secret", None),
-        on_token_refreshed=_on_token_refreshed,
-    )
+    client = GoogleAntigravityUsageApiClient(build_transport(hass, dict(entry.data)))
 
     scan_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
     coordinator = GoogleAntigravityUsageCoordinator(

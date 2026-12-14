@@ -3,33 +3,47 @@
     "step": {
       "user": {
         "title": "Google Antigravity Usage",
-        "description": "To sign in with Google, [open the authorization page]({url}) and complete the sign-in. Google will redirect to a localhost URL; copy the complete URL from your browser and paste it into the Authorization Code field below.\n\nFor older Antigravity credentials, you can alternatively paste the access-token JSON below.",
+        "description": "Home Assistant runs the official Antigravity CLI command below and reads its JSON output. The CLI must be installed and signed in where it runs.\n\nLeave **Host** empty to run it inside Home Assistant. Otherwise Home Assistant connects with the system `ssh` client; the key must be authorized for the user on that host. The host key is trusted on first use.",
         "data": {
-          "auth_code": "Authorization Code or Redirect URL",
-          "token": "Legacy Access Token / Token JSON"
+          "host": "Host",
+          "port": "SSH port",
+          "username": "SSH user",
+          "ssh_key": "SSH private key path",
+          "command": "Command"
+        },
+        "data_description": {
+          "host": "Host where agy is signed in. Empty runs the command locally.",
+          "ssh_key": "Path inside Home Assistant, e.g. /config/.ssh/id_ed25519."
         }
       },
-      "reauth_confirm": {
-        "title": "Re-authenticate Google Antigravity",
-        "description": "Re-authenticate **{name}**. [Open the Google authorization page]({url}) and complete the sign-in. Google will redirect to a localhost URL; copy the complete URL from your browser and paste it into the Authorization Code field below.\n\nYou can alternatively paste a fresh legacy access-token JSON below.",
+      "reconfigure": {
+        "title": "Reconfigure {name}",
+        "description": "Change where `agy usage --json` runs. Leave **Host** empty to run it inside Home Assistant.",
         "data": {
-          "auth_code": "Authorization Code or Redirect URL",
-          "token": "Legacy Access Token / Token JSON"
+          "host": "Host",
+          "port": "SSH port",
+          "username": "SSH user",
+          "ssh_key": "SSH private key path",
+          "command": "Command"
         }
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to Google Cloud Code service",
-      "invalid_auth": "Invalid or expired token",
-      "missing_token": "Token is required",
-      "unknown": "Unexpected error",
-      "exchange_failed": "Failed to exchange the authorization code. Paste the complete redirect URL, or try again.",
-      "missing_credentials": "Provide an authorization code, redirect URL, or legacy access token.",
-      "oauth_credentials_missing": "Configure a Google Antigravity OAuth client under Settings > Devices & services > Application credentials before using browser sign-in."
+      "cannot_connect": "Could not connect over SSH, or the command timed out.",
+      "command_failed": "The command failed. Check that agy is installed and on the PATH; the log has details.",
+      "invalid_response": "The command did not print `agy usage --json` output.",
+      "agy_error": "agy reported an error. Check that it is signed in on that host.",
+      "unknown": "Unexpected error"
     },
     "abort": {
-      "already_configured": "Account is already configured",
-      "reauth_successful": "Re-authentication was successful"
+      "already_configured": "This target is already configured",
+      "reconfigure_successful": "Reconfiguration was successful"
+    }
+  },
+  "issues": {
+    "transport_required": {
+      "title": "Antigravity Usage needs to be reconfigured",
+      "description": "{name} used the Antigravity CLI's OAuth credentials against Google's internal API, which violates the Antigravity Terms of Service. The stored tokens were removed. Open the integration, choose **Reconfigure** and enter where `agy usage --json` should run."
     }
   },
   "options": {

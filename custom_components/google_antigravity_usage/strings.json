@@ -3,28 +3,52 @@
     "step": {
       "user": {
         "title": "Google Antigravity Usage",
-        "description": "Home Assistant runs the official Antigravity CLI command below and reads its JSON output. The CLI must be installed and signed in where it runs.\n\nLeave **Host** empty to run it inside Home Assistant. Otherwise Home Assistant connects with the system `ssh` client; the key must be authorized for the user on that host. The host key is trusted on first use.",
+        "description": "Home Assistant runs the official Antigravity CLI command below and reads its JSON output. The CLI must be installed and signed in where it runs.\n\nPick an **SSH Host device** to run it there. Otherwise open **Manual SSH settings**: leave **Host** empty to run it inside Home Assistant, or enter a host to use the system `ssh` client; the key must be authorized for the user on that host. The host key is trusted on first use.",
         "data": {
-          "host": "Host",
-          "port": "SSH port",
-          "username": "SSH user",
-          "ssh_key": "SSH private key path",
+          "ssh_host_entry": "SSH Host device",
           "command": "Command"
         },
         "data_description": {
-          "host": "Host where agy is signed in. Empty runs the command locally.",
-          "ssh_key": "Path inside Home Assistant, e.g. /config/.ssh/id_ed25519."
+          "ssh_host_entry": "Run the command on an SSH host set up with the SSH Host integration."
+        },
+        "sections": {
+          "ssh_manual": {
+            "name": "Manual SSH settings",
+            "description": "Only used when no SSH Host device is selected. Leave Host empty to run the command inside Home Assistant.",
+            "data": {
+              "host": "Host",
+              "port": "SSH port",
+              "username": "SSH user",
+              "ssh_key": "SSH private key path"
+            },
+            "data_description": {
+              "host": "Host where agy is signed in. Empty runs the command locally.",
+              "ssh_key": "Path inside Home Assistant, e.g. /config/.ssh/id_ed25519."
+            }
+          }
         }
       },
       "reconfigure": {
         "title": "Reconfigure {name}",
-        "description": "Change where `agy usage --json` runs. Leave **Host** empty to run it inside Home Assistant.",
+        "description": "Change where `agy usage --json` runs: an SSH Host device, or the manual SSH settings (empty Host runs it inside Home Assistant).",
         "data": {
-          "host": "Host",
-          "port": "SSH port",
-          "username": "SSH user",
-          "ssh_key": "SSH private key path",
+          "ssh_host_entry": "SSH Host device",
           "command": "Command"
+        },
+        "data_description": {
+          "ssh_host_entry": "Run the command on an SSH host set up with the SSH Host integration."
+        },
+        "sections": {
+          "ssh_manual": {
+            "name": "Manual SSH settings",
+            "description": "Only used when no SSH Host device is selected. Leave Host empty to run the command inside Home Assistant.",
+            "data": {
+              "host": "Host",
+              "port": "SSH port",
+              "username": "SSH user",
+              "ssh_key": "SSH private key path"
+            }
+          }
         }
       }
     },

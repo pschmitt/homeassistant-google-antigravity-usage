@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import shlex
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -47,6 +48,9 @@ _LOGGER = logging.getLogger(__name__)
 
 SSH_CONNECTION_ERROR = 255
 
+# Runs a command on an SSH Host device; returns (exit status, stdout, stderr).
+CommandRunner = Callable[[str, float], Awaitable[tuple[int | None, bytes, bytes]]]
+
 
 def _round_to_minute(iso_str: str | None) -> str | None:
     """Round an ISO timestamp to the nearest minute to suppress sub-minute jitter."""
@@ -75,6 +79,9 @@ class CommandTransport:
     username: str | None = None
     ssh_key: str | None = None
     known_hosts: str | None = None
+    # Set when an SSH Host device runs the command; host and key are then unused.
+    runner: CommandRunner | None = None
+    runner_label: str | None = None
 
     def argv(self) -> list[str]:
         """Build the argument vector; an empty host runs the command locally."""
@@ -112,6 +119,8 @@ class CommandTransport:
     @property
     def label(self) -> str:
         """Human-readable target, e.g. user@host or local."""
+        if self.runner is not None:
+            return self.runner_label or "SSH host"
         if not self.host:
             return "local"
         return f"{self.username}@{self.host}" if self.username else self.host
@@ -126,6 +135,11 @@ class GoogleAntigravityUsageApiClient:
 
     async def async_run(self) -> dict[str, Any]:
         """Run the command and return the parsed JSON document."""
+        if self.transport.runner is not None:
+            returncode, stdout, stderr = await self.transport.runner(
+                self.transport.command, COMMAND_TIMEOUT
+            )
+            return self._parse(returncode, stdout, stderr)
         argv = self.transport.argv()
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -148,16 +162,20 @@ class GoogleAntigravityUsageApiClient:
                 reason="cannot_connect",
             ) from err
 
+        return self._parse(proc.returncode, stdout, stderr)
+
+    def _parse(self, returncode: int | None, stdout: bytes, stderr: bytes) -> dict[str, Any]:
+        """Check the exit status and parse the JSON document."""
         error_text = stderr.decode(errors="replace").strip()[-500:]
-        if proc.returncode != 0:
+        if returncode != 0:
             reason = (
                 "cannot_connect"
-                if self.transport.host and proc.returncode == SSH_CONNECTION_ERROR
+                if self.transport.host and returncode == SSH_CONNECTION_ERROR
                 else "command_failed"
             )
             raise GoogleAntigravityUsageApiError(
                 f"`{self.transport.command}` on {self.transport.label} exited with "
-                f"{proc.returncode}: {error_text}",
+                f"{returncode}: {error_text}",
                 reason=reason,
             )
 

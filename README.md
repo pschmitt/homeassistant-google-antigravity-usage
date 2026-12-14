@@ -48,11 +48,14 @@ The badge does not imply a public catalog listing.
 2. Authorize an SSH key from Home Assistant (for example
    `/config/.ssh/id_ed25519`) for that user on that host.
 3. Add **Google Antigravity Usage** under **Settings → Devices & services → Add
-   integration** and enter the host, SSH user and key path. Leave the host
-   empty to run `agy` inside Home Assistant instead.
+   integration** and pick an
+   [SSH Host](https://github.com/pschmitt/homeassistant-ssh-host) device for
+   that host.
 4. Inspect the usage, remaining-quota and reset-time sensors.
 
-The integration runs the system `ssh` client in batch mode and trusts the host
+Without SSH Host, open **Manual SSH settings** and enter the host, SSH user and
+key path, or leave the host empty to run `agy` inside Home Assistant. The
+integration then runs the system `ssh` client in batch mode and trusts the host
 key on first use (stored in `.storage/google_antigravity_usage.known_hosts`).
 
 ### Upgrading from 0.x

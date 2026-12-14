@@ -16,6 +16,8 @@ CONF_COMMAND = "command"
 CONF_HOST = "host"
 CONF_PORT = "port"
 CONF_USERNAME = "username"
+# Config entry id of an SSH Host (ssh_host integration); replaces host, port, user and key.
+CONF_SSH_HOST_ENTRY = "ssh_host_entry"
 CONF_SSH_KEY = "ssh_key"
 
 # Keys of the removed OAuth transport, dropped from old entries on migration.

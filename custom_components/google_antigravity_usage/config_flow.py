@@ -14,8 +14,11 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.selector import (
+    ConfigEntrySelector,
+    ConfigEntrySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -28,6 +31,7 @@ from .const import (
     CONF_HOST,
     CONF_PORT,
     CONF_SCAN_INTERVAL,
+    CONF_SSH_HOST_ENTRY,
     CONF_SSH_KEY,
     CONF_USERNAME,
     DEFAULT_COMMAND,
@@ -42,7 +46,17 @@ from .exceptions import GoogleAntigravityUsageApiError
 
 _LOGGER = logging.getLogger(__name__)
 
-TRANSPORT_KEYS = (CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_SSH_KEY, CONF_COMMAND)
+TRANSPORT_KEYS = (
+    CONF_SSH_HOST_ENTRY,
+    CONF_HOST,
+    CONF_PORT,
+    CONF_USERNAME,
+    CONF_SSH_KEY,
+    CONF_COMMAND,
+)
+# Collapsed section with the integration's own SSH settings, used when no SSH
+# Host device is selected. Stored flat in the entry data.
+SECTION_SSH_MANUAL = "ssh_manual"
 
 
 def _schema(defaults: dict[str, Any]) -> vol.Schema:
@@ -54,7 +68,7 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
             return vol.Optional(key)
         return vol.Optional(key, description={"suggested_value": value})
 
-    return vol.Schema(
+    manual = vol.Schema(
         {
             _optional(CONF_HOST): TextSelector(),
             vol.Required(CONF_PORT, default=int(defaults.get(CONF_PORT) or DEFAULT_PORT)): vol.All(
@@ -62,6 +76,14 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
             ),
             _optional(CONF_USERNAME): TextSelector(),
             _optional(CONF_SSH_KEY): TextSelector(),
+        }
+    )
+    return vol.Schema(
+        {
+            _optional(CONF_SSH_HOST_ENTRY): ConfigEntrySelector(
+                ConfigEntrySelectorConfig(integration="ssh_host")
+            ),
+            vol.Required(SECTION_SSH_MANUAL): section(manual, {"collapsed": True}),
             vol.Required(
                 CONF_COMMAND, default=defaults.get(CONF_COMMAND) or DEFAULT_COMMAND
             ): TextSelector(),
@@ -70,7 +92,8 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
 
 
 def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
-    """Strip text fields and drop empty optional values."""
+    """Flatten the manual section, strip text fields and drop empty optional values."""
+    user_input = {**user_input, **(user_input.get(SECTION_SSH_MANUAL) or {})}
     data: dict[str, Any] = {}
     for key in TRANSPORT_KEYS:
         value = user_input.get(key)
@@ -97,7 +120,11 @@ async def _validate(hass: HomeAssistant, data: dict[str, Any]) -> str | None:
     return None
 
 
-def _label(data: dict[str, Any]) -> str:
+def _label(hass: HomeAssistant, data: dict[str, Any]) -> str:
+    if entry_id := data.get(CONF_SSH_HOST_ENTRY):
+        from .ssh_host_bridge import ssh_host_title
+
+        return ssh_host_title(hass, entry_id)
     host = data.get(CONF_HOST)
     if not host:
         return "local"
@@ -127,13 +154,18 @@ class GoogleAntigravityUsageConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             data = _clean(user_input)
             defaults = data
-            await self.async_set_unique_id(f"{_label(data)}:{data.get(CONF_PORT, DEFAULT_PORT)}")
+            unique = (
+                f"ssh_host:{data[CONF_SSH_HOST_ENTRY]}"
+                if data.get(CONF_SSH_HOST_ENTRY)
+                else f"{_label(self.hass, data)}:{data.get(CONF_PORT, DEFAULT_PORT)}"
+            )
+            await self.async_set_unique_id(unique)
             self._abort_if_unique_id_configured()
             if error := await _validate(self.hass, data):
                 errors["base"] = error
             else:
                 return self.async_create_entry(
-                    title=f"Google Antigravity ({_label(data)})", data=data
+                    title=f"Google Antigravity ({_label(self.hass, data)})", data=data
                 )
 
         return self.async_show_form(step_id="user", data_schema=_schema(defaults), errors=errors)

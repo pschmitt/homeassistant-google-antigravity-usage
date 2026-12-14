@@ -15,6 +15,7 @@ from .const import (
     CONF_HOST,
     CONF_PORT,
     CONF_SCAN_INTERVAL,
+    CONF_SSH_HOST_ENTRY,
     CONF_SSH_KEY,
     CONF_USERNAME,
     DEFAULT_COMMAND,
@@ -26,6 +27,7 @@ from .const import (
     LEGACY_OAUTH_KEYS,
 )
 from .coordinator import GoogleAntigravityUsageCoordinator
+from .ssh_host_bridge import make_ssh_host_runner, ssh_host_title
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,6 +36,12 @@ PLATFORMS = [Platform.SENSOR]
 
 def build_transport(hass: HomeAssistant, data: dict) -> CommandTransport:
     """Build the command transport from config entry data."""
+    if entry_id := data.get(CONF_SSH_HOST_ENTRY):
+        return CommandTransport(
+            command=data.get(CONF_COMMAND) or DEFAULT_COMMAND,
+            runner=make_ssh_host_runner(hass, entry_id),
+            runner_label=ssh_host_title(hass, entry_id),
+        )
     return CommandTransport(
         command=data.get(CONF_COMMAND) or DEFAULT_COMMAND,
         host=data.get(CONF_HOST) or None,

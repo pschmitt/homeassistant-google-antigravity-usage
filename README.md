@@ -61,6 +61,25 @@ The 1.0.0 migration keeps the config entry, device and entity IDs but drops the
 OAuth tokens. A repair asks you to open the integration, choose
 **Reconfigure** and enter where `agy usage --json` runs.
 
+## Nix
+
+The flake packages the integration for NixOS. Add it to
+`services.home-assistant.customComponents`:
+
+```nix
+{
+  inputs.google-antigravity-usage.url = "github:pschmitt/homeassistant-google-antigravity-usage";
+
+  # in a NixOS module
+  services.home-assistant.customComponents = [
+    inputs.google-antigravity-usage.packages.${pkgs.stdenv.hostPlatform.system}.google_antigravity_usage
+  ];
+}
+```
+
+Or apply `inputs.google-antigravity-usage.overlays.default` and use
+`pkgs.home-assistant-custom-components.google_antigravity_usage`.
+
 ## License
 
 [GPL-3.0](LICENSE).

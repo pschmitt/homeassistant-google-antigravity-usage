@@ -248,6 +248,8 @@ def parse_usage(data: dict[str, Any], now: datetime | None = None) -> dict[str, 
                 if reset_dt is not None:
                     elapsed = window_seconds - (reset_dt - now).total_seconds()
                     pace = round(percent_used - elapsed / window_seconds * 100, 1)
+            elif window_seconds and not reset_time_raw and percent_used == 0.0:
+                pace = 0.0
 
             key = slugify(bucket_id, separator="_")
             buckets[key] = {
